@@ -1,1 +1,5 @@
 These are the extra review notes apart from the code.
+Gitflow: This repo should be using gitflow branching model. However, there is only a main branch. Please create develop, feature, release, and hotfix branches as per gitflow conventions.
+Containers: both the compose and docker files are empty. Please add the necessary configurations to build and run the application in containers.
+The application lacks functionality and the API is still not ready, please, start working on it as soon as possible.
+Also, remove the build folder from the repo as it is not needed.

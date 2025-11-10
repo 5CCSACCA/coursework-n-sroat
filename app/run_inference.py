@@ -1,3 +1,4 @@
+# Review: this script runs a language model inference using specified parameters, however is uses subprocess to call an external executable. Please, when you embed this code, ensure using request calls to the server instead of subprocess. Also, you need to provide proper code documentation.
 import os
 import sys
 import signal

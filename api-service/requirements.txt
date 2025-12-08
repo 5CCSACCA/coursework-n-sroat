@@ -1,0 +1,9 @@
+fastapi[standard]
+Pillow
+pymongo[srv]
+aio_pika
+websockets
+requests
+firebase-admin
+asyncio
+httpx

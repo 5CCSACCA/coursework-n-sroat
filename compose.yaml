@@ -1,0 +1,55 @@
+
+services:
+  yolo-service:
+    build: ./yolo-service
+    container_name: yolo-service
+    ports:
+      - "8000:8000"
+    depends_on:
+    - rabbitmq
+    
+
+  api-service:
+    build: ./api-service
+    container_name: api-service
+    ports:
+      - "8001:8000"
+    depends_on:
+      - yolo-service
+      - bitnet-service
+      - rabbitmq
+      - mongodb
+  
+  bitnet-service:
+    build: ./bitnet-service
+    container_name: bitnet-service
+    ports:
+      - "8002:8080"
+    depends_on:
+    - rabbitmq
+
+  rabbitmq:
+      image: rabbitmq:3-management
+      container_name: rabbitmq
+      ports:
+        - "5672:5672"     # AMQP port for producers/consumers
+        - "15672:15672"   # Management UI
+      environment:
+        RABBITMQ_DEFAULT_USER: user
+        RABBITMQ_DEFAULT_PASS: password
+      volumes:
+        - ./rabbitmq_data:/var/lib/rabbitmq
+      restart: unless-stopped
+
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:
+

@@ -1,0 +1,11 @@
+#{id => {rabbitmq_metadata,rabbit@8e8a500f879f},
+  machine =>
+      {module,khepri_machine,
+              #{member => {rabbitmq_metadata,rabbit@8e8a500f879f},
+                store_id => rabbitmq_metadata}},
+  friendly_name => "RabbitMQ metadata store",
+  cluster_name => rabbitmq_metadata,uid => <<"RABBITRT5TD2JS9CMG">>,
+  initial_members => [],
+  log_init_args => #{uid => <<"RABBITRT5TD2JS9CMG">>},
+  tick_timeout => 1000,broadcast_time => 100,
+  install_snap_rpc_timeout => 120000,await_condition_timeout => 30000}.

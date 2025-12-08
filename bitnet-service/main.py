@@ -5,9 +5,7 @@ import json
 import sys
 import os 
 from httpx import RequestError, ReadTimeout
-RABBITMQ_URL = "amqp://user:password@localhost:5672/"
-
-
+RABBITMQ_URL = "amqp://user:password@rabbitmq:5672/"
 
 async def test_health():
     url = "http://127.0.0.1:8080/health"
@@ -15,7 +13,7 @@ async def test_health():
         try:
             response = await client.get(url, timeout=10)
         except ReadTimeout:
-            print("Request timed out, server is not ready yet.")
+            print("Request timed out, server not up yet.")
             return False
         except RequestError as e:
             print(f"Request failed: {e}")
@@ -24,7 +22,7 @@ async def test_health():
         if response.status_code == 200:
             data = response.json()
             if data.get("status") == "ok":
-                print("Server is ready!")
+                print("Server is ready")
                 return True
         elif response.status_code == 503:
             data = response.json()
@@ -36,7 +34,7 @@ async def test_health():
             return False
 
 
-async def ask_llm(prompt: str, n_predict: int = 200) -> str:
+async def ask_llm(prompt: str, n_predict: int = 200):
     url = "http://127.0.0.1:8080/completion"
     payload = {"prompt": prompt, "n_predict": n_predict}
 
@@ -49,6 +47,7 @@ async def ask_llm(prompt: str, n_predict: int = 200) -> str:
 async def consume_queue():
     connection = await aio_pika.connect_robust(RABBITMQ_URL)
     channel = await connection.channel()
+
     bitnet_queue = await channel.declare_queue("bitnet_queue", durable=True)
     completed_queue = await channel.declare_queue("completed", durable=True)
 
@@ -72,6 +71,7 @@ async def consume_queue():
 
     await bitnet_queue.consume(on_message, no_ack=False)
     print("Consumer started. Waiting for messages...")
+
     await asyncio.Future()
 
 async def wait_for_server(interval: int = 5):

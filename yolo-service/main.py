@@ -7,18 +7,20 @@ import json
 import base64
 
 RABBITMQ_URL = "amqp://user:password@rabbitmq:5672/"
+
 model = YOLO("yolo11n.pt")
 
 bitnet_connection = None
 bitnet_channel = None
 bitnet_queue = None
 
+
 async def init_bitnet_connection():
     global bitnet_connection, bitnet_channel, bitnet_queue
     bitnet_connection = await aio_pika.connect_robust(RABBITMQ_URL)
     bitnet_channel = await bitnet_connection.channel()
     bitnet_queue = await bitnet_channel.declare_queue("bitnet_queue", durable=True)
-    print("Persistent bitnet publisher initialized")
+    print("bitnet publisher initialized")
 
 
 async def handle_image(message: aio_pika.IncomingMessage):
@@ -30,8 +32,8 @@ async def handle_image(message: aio_pika.IncomingMessage):
 
         img_bytes = base64.b64decode(image_b64)
         image = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-
         results = model(image)
+
         names = []
         for result in results:
             for cls in result.boxes.cls.int():
@@ -53,12 +55,14 @@ async def handle_image(message: aio_pika.IncomingMessage):
 
         await bitnet_channel.default_exchange.publish(
             msg,
-            routing_key="bitnet_queue"  
+            routing_key="bitnet_queue" 
         )
         print("Prompt sent to bitnet_queue")
 
+
 async def main():
     await init_bitnet_connection()
+
     while True:
         try:
             connection = await aio_pika.connect_robust(RABBITMQ_URL)
@@ -75,7 +79,9 @@ async def main():
     print("YOLO Worker listening for images...")
 
     await image_queue.consume(handle_image)
+
     await asyncio.Future()
+
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -11,11 +11,8 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
-
-
 COPY . .
 
 EXPOSE 8000
-
 
 CMD ["./start.sh"]

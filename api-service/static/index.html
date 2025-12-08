@@ -4,98 +4,180 @@
   <title>Image Upload</title>
 </head>
 <body>
-  <h1>Login</h1>
-  <input id="email" placeholder="email">
-  <input id="password" type="password" placeholder="password">
-  <button onclick="login()">Login</button>
-  <button onclick="register()">Register</button>
+    <h1>Login</h1>
+    <input id="email" placeholder="email">
+    <input id="password" type="password" placeholder="password">
+    <button onclick="login()">Login</button>
+    <button onclick="register()">Register</button>
 
-  <h1>Upload an Image</h1>
-  <input type="file" id="fileInput" />
-  <button onclick="uploadFile()">Submit</button>
+    <h1>Upload an Image</h1>
+    <input type="file" id="fileInput" />
+    <button onclick="uploadFile()">Submit</button>
 
-  <h2>Response:</h2>
-  <pre id="response"></pre>
+    <h2>Response:</h2>
+    <pre id="response"></pre>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword,createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    <h3>Past responses</h3>
+    <button onclick="deleteResponse()">Delete</button>
+    <select id="fileDropdown" onchange="showResponse()">
+    <option value="">-- Select a response --</option>
+    </select>
 
-    const firebaseConfig = {
-        apiKey: "AIzaSyDVa7j9mNcNocNH1sGkUiiASv_KCn6SIV8",
-        authDomain: "dynamic-chiller-480418-k5.firebaseapp.com",
-        projectId: "dynamic-chiller-480418-k5",
-        storageBucket: "dynamic-chiller-480418-k5.firebasestorage.app",
-        messagingSenderId: "514321926584",
-        appId: "1:514321926584:web:74354bfccf74f50232a74d",
-        measurementId: "G-YZ4BWFCTPT"
-    };
+    <h3>Response:</h3>
+    <pre id="fileResponse"></pre>
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword,createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
-    window.login = async function() {
-        const email = document.getElementById("email").value;
-        const pw = document.getElementById("password").value;
-
-        await signInWithEmailAndPassword(auth, email, pw);
-        console.log("Logged in, waiting for auth state...");
-    };
-
-    window.register = async function() {
-        const email = document.getElementById("email").value;
-        const pw = document.getElementById("password").value;
-        try {
-            const userCred = await createUserWithEmailAndPassword(auth, email, pw);
-            console.log("registered:,", userCred.user.email);
-            alert("Account created. Now log in");
-        }catch (err) {
-            console.error(err);
-            alert(err.message);
-        }
-    };
-
-    let socket = null;
-    document.querySelector("#fileInput").disabled = true;
-
-    onAuthStateChanged(auth, async (user) => {
-        if (!user) return;
-
-        if (user) {
-            console.log("Logged in as:", user.email);
-        } else {
-            console.log("Not logged in");
-        }
-
-        const token = await user.getIdToken();
-
-        console.log("Opening websocket with token:", token.substring(0, 20) + "...");
-
-        
-        socket = new WebSocket(`ws://${location.host}/ws/?token=${token}`);
-
-        socket.onopen = () => {
-            console.log("WebSocket connected!");
+        const firebaseConfig = {
+            apiKey: "AIzaSyDVa7j9mNcNocNH1sGkUiiASv_KCn6SIV8",
+            authDomain: "dynamic-chiller-480418-k5.firebaseapp.com",
+            projectId: "dynamic-chiller-480418-k5",
+            storageBucket: "dynamic-chiller-480418-k5.firebasestorage.app",
+            messagingSenderId: "514321926584",
+            appId: "1:514321926584:web:74354bfccf74f50232a74d",
+            measurementId: "G-YZ4BWFCTPT"
         };
-        document.querySelector("#fileInput").disabled = false;
 
-        socket.onmessage = (event) => {
-            console.log("Server response:", event.data);
-            document.getElementById("response").textContent = event.data;
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+
+        window.login = async function() {
+            const email = document.getElementById("email").value;
+            const pw = document.getElementById("password").value;
+
+            await signInWithEmailAndPassword(auth, email, pw);
+            console.log("Logged in, waiting for auth state...");
         };
-    });
-    window.uploadFile = async function() {
-      if (!socket || socket.readyState !== WebSocket.OPEN) {
-        alert("Not logged in!");
-        return;
-      }
 
-      const file = document.getElementById("fileInput").files[0];
-      if (!file) return;
+        window.register = async function() {
+            const email = document.getElementById("email").value;
+            const pw = document.getElementById("password").value;
+            try {
+                const userCred = await createUserWithEmailAndPassword(auth, email, pw);
+                console.log("registered:,", userCred.user.email);
+                alert("Account created. Now log in");
+            }catch (err) {
+                console.error(err);
+                alert(err.message);
+            }
+        };
 
-      const arrayBuffer = await file.arrayBuffer();
-      socket.send(arrayBuffer);
-    };
-  </script>
+        let socket = null;
+        document.querySelector("#fileInput").disabled = true;
+
+        async function loadFileDropdown(token) {
+            const response = await fetch("/files/ui-json", {
+                headers: { "Authorization": "Bearer " + token }
+            });
+
+            const files = await response.json();
+            const dropdown = document.getElementById("fileDropdown");
+
+            dropdown.innerHTML = '<option value="">-- Select a file --</option>';
+
+            files.forEach(file => {
+                const option = document.createElement("option");
+                option.value = file.id;
+                option.text = `${file.datetime}`;
+                dropdown.appendChild(option);
+            });
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) return;
+
+            if (user) {
+                console.log("logged in as:", user.email);
+            } else {
+                console.log("not logged in");
+            }
+
+            const token = await user.getIdToken();
+            loadFileDropdown(token);
+
+            console.log("opening websocket with token:", token.substring(0, 20) + "...");
+
+            
+            socket = new WebSocket(`ws://${location.host}/ws/?token=${token}`);
+
+            socket.onopen = () => {
+                console.log("websocket connected");
+            };
+            document.querySelector("#fileInput").disabled = false;
+
+            socket.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    const responseText = data.response;
+                    console.log("Server response:", responseText);
+                    document.getElementById("response").textContent = responseText;
+                } catch (err) {
+                    console.error("Failed to parse server message:", event.data, err);
+                }
+            };
+        }
+    );
+
+        window.uploadFile = async function() {
+            if (!socket || socket.readyState !== WebSocket.OPEN) {
+                alert("not logged in");
+                return;
+            }
+            
+            const file = document.getElementById("fileInput").files[0];
+            if (!file) return;
+
+            const arrayBuffer = await file.arrayBuffer();
+            socket.send(arrayBuffer);
+            };
+
+        window.showResponse = async function() {
+            const fileId = document.getElementById("fileDropdown").value;
+            if (!fileId) {
+                document.getElementById("fileResponse").textContent = "";
+                return;
+            }
+
+            const token = await auth.currentUser.getIdToken();
+
+            const res = await fetch(`/files/get-entry?file_id=${fileId}`, {
+                headers: { "Authorization": "Bearer " + token }
+            });
+            
+            const doc = await res.json();
+
+            if (!doc.response) {
+                document.getElementById("fileResponse").textContent = "No response found";
+                return;
+            }
+
+            document.getElementById("fileResponse").textContent = doc.response;
+        };
+
+        window.deleteResponse = async function() {
+            const fileId = document.getElementById("fileDropdown").value;
+            if (!fileId) {
+                document.getElementById("fileResponse").textContent = "";
+                return;
+            }
+
+            const token = await auth.currentUser.getIdToken();
+
+            const res = await fetch(`/files/delete-entry?file_id=${fileId}`, {
+                method: "DELETE",
+                headers: { "Authorization": "Bearer " + token }
+            });
+
+            if (res.ok) {
+                console.log("file deleted successfully");
+            } else {
+                console.error("failed to delete file:", res.status);
+            }
+            loadFileDropdown(token);
+            
+        };
+    </script>
 </body>
 </html>

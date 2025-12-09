@@ -8,7 +8,9 @@ python>=3.9
 
 ## Installation
 1. Clone the repository:
+
 git clone https://github.com/5CCSACCA/coursework-n-sroat
+
 cd coursework-n-sroat
 
 python3 -m venv venv

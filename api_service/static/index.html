@@ -100,7 +100,7 @@
             console.log("opening websocket with token:", token.substring(0, 20) + "...");
 
             
-            socket = new WebSocket(`ws://${location.host}/ws/?token=${token}`);
+            socket = new WebSocket(`wss://${location.host}/ws/?token=${token}`);
 
             socket.onopen = () => {
                 console.log("websocket connected");

@@ -1,0 +1,9 @@
+pytest
+pytest-asyncio
+fastapi[standard]
+unittest
+starlette
+pymongo
+aio-pika
+prometheus_client
+huggingface_hub

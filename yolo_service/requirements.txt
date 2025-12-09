@@ -3,3 +3,4 @@ fastapi[standard]
 Pillow
 aio_pika
 asyncio
+prometheus_client

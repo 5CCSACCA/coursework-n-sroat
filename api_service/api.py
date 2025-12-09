@@ -1,10 +1,9 @@
 import os
 from io import BytesIO
-from fastapi import FastAPI, File, UploadFile,WebSocket, BackgroundTasks, Query, Header,HTTPException
+from fastapi import FastAPI, File, UploadFile,WebSocket, BackgroundTasks, Query, Header,HTTPException, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image 
-from routers import upload, yolo_router
 import uuid
 import json
 import aio_pika
@@ -17,10 +16,15 @@ import httpx
 import asyncio
 import base64
 from bson.objectid import ObjectId
+from prometheus_client import Counter , Gauge, generate_latest
+from pymongo.errors import PyMongoError
+from starlette.websockets import WebSocketDisconnect
+from aiormq.exceptions import AMQPConnectionError
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-cred = credentials.Certificate("dynamic-chiller-480418-k5-firebase-adminsdk-fbsvc-d16790f1d0.json")
-
+cred = credentials.Certificate(os.path.join(BASE_DIR,"dynamic-chiller-480418-k5-firebase-adminsdk-fbsvc-d16790f1d0.json"))
+TOKEN = "sWjPKycAseIe2TXYKRBaCHfeU34uC7Wutu7iTPjCkXZET6OifFuq82GVupI49fFo"
 firebase_admin.initialize_app(cred, {
     "storageBucket": "dynamic-chiller-480418-k5.firebasestorage.app"
 })
@@ -33,9 +37,27 @@ myclient = pymongo.MongoClient("mongodb://mongodb:27017")
 mydb = myclient["database"]
 requests_col = mydb["requests"]
 
+images_uploaded = Counter('api_images_uploaded_total', 'Total images uploaded')
+images_processed = Counter('db_images_processed_total', 'Total messages processed by database')
+
+rabbitmq_connected = Gauge('api_rabbitmq_connected', 'RabbitMQ connection status (1 = connected, 0 = disconnected)')
+mongoDB_connected = Gauge('api_mongoDB_connected', 'MongoDB connection status (1 = connected, 0 = disconnected)')
+messages_gauge = Gauge('database_current_detections', 'Number of current messages in database')
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    connection = await aio_pika.connect_robust("amqp://user:password@rabbitmq:5672/")
+
+    connection_attempts = 0
+
+    while True and connection_attempts < 10:
+        try:
+            connection = await aio_pika.connect_robust("amqp://user:password@rabbitmq:5672/")
+            break
+        except AMQPConnectionError as e:
+            print(f"Connection failed: {e}")
+            connection_attempts += 1
+            await asyncio.sleep(3)
+
     channel = await connection.channel()
 
     await channel.declare_queue("image_tasks", durable=True)
@@ -51,6 +73,7 @@ async def lifespan(app: FastAPI):
             task_id = data.get("task_id")
             output_url = store_json(data)
             create_document(user_id, task_id, output_url)
+            images_processed.inc()
             websocket = connections.get(user_id)
             if websocket:
                 await websocket.send_json(data)
@@ -76,10 +99,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-
-app.include_router(yolo_router.router)
-
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 INDEX_FILE = os.path.join(BASE_DIR, "static", "index.html")
@@ -91,20 +111,30 @@ def root():
             return f.read()
     except Exception as e:
         return HTMLResponse(content=f"<h1>Error loading index.html</h1><p>{e}</p>", status_code=500)
+    
+@app.get("/metrics")
+def metrics(authorization: str = Header(...)):
+    if authorization != f"Bearer {TOKEN}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    connection = app.state.rabbit_connection
+    if connection.is_closed:
+        rabbitmq_connected.set(0)
+    else:
+        rabbitmq_connected.set(1)
+    try:
+        myclient.admin.command("ping")
+        mongoDB_connected.set(1)
+        stats = mydb.command("dbstats")
+        messages_gauge.set(stats["objects"])
+    except PyMongoError:
+        mongoDB_connected.set(0)
+    data = generate_latest()
+    return Response(content=data, media_type="text/plain")
+        
+
 
 YOLO_SERVICE_URL = "http://yolo-service:8000/predict"
-def upload_output_file(content: str, filename: str = None) -> str:
-
-    if filename is None:
-        filename = f"outputs/task_{uuid.uuid4()}.txt"
-
-    blob = bucket.blob(filename)
-
-    blob.upload_from_string(content)
-
-    blob.make_public()
-
-    return blob.public_url
 
 def generate_task_id():
     return str(uuid.uuid4())
@@ -148,7 +178,6 @@ def store_json(data):
 
 @app.get("/files/ui-json")
 def files_ui_json(authorization: str = Header(...)):
-
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Invalid auth header")
     
@@ -212,7 +241,6 @@ def delete_entry(file_id: str, authorization: str = Header(...)):
     delete_document(user_id, file_id)
     delete_json_from_storage(output_url)
     
-
     return 
 
 async def predict(filebytes: bytes, user_id: str, task_id: str):
@@ -231,7 +259,12 @@ async def predict(filebytes: bytes, user_id: str, task_id: str):
 @app.websocket("/ws/")
 async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
     await websocket.accept()
-    decoded = auth.verify_id_token(token)
+    try:
+        decoded = auth.verify_id_token(token)
+    except Exception:
+        # Close connection cleanly
+        await websocket.close(code=1008)  # policy violation
+        return
     user_id = decoded["uid"]
 
     connections[user_id] = websocket
@@ -239,6 +272,7 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
     try:
         while True:
             filebytes = await websocket.receive_bytes()
+            images_uploaded.inc()
             task_id = str(uuid.uuid4())
 
             payload = {
@@ -258,7 +292,8 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(...)):
             )
 
             await websocket.send_text(f"Task {task_id} sent to Bitnet")
-
+    except WebSocketDisconnect:
+        pass
     finally:
         connections.pop(user_id, None)
 

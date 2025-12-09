@@ -5,9 +5,16 @@ import json
 import sys
 import os 
 from httpx import RequestError, ReadTimeout
+from prometheus_client import Counter , Histogram , Gauge, start_http_server
+import time
+
 RABBITMQ_URL = "amqp://user:password@rabbitmq:5672/"
 
-async def test_health():
+prompts_processed = Counter('worker_prompts_processed_total', 'Total prompts processed by BitNet worker')
+inference_time = Histogram('bitnet_worker_inference_seconds', 'Time taken for BitNet inference')
+rabbitmq_connected = Gauge('bitnet_worker_rabbitmq_connected', 'RabbitMQ connection status (1 = connected, 0 = disconnected)')
+
+async def get_health():
     url = "http://127.0.0.1:8080/health"
     async with httpx.AsyncClient() as client:
         try:
@@ -39,9 +46,12 @@ async def ask_llm(prompt: str, n_predict: int = 200):
     payload = {"prompt": prompt, "n_predict": n_predict}
 
     async with httpx.AsyncClient() as client:
+        start_time = time.time()
         response = await client.post(url, json=payload, timeout=30)
+        inference_time.observe(time.time()-start_time)
         response.raise_for_status()  
         data = response.json()
+        prompts_processed.inc()
         return data.get("content", "")
 
 async def consume_queue():
@@ -50,6 +60,11 @@ async def consume_queue():
 
     bitnet_queue = await channel.declare_queue("bitnet_queue", durable=True)
     completed_queue = await channel.declare_queue("completed", durable=True)
+
+    if connection.is_closed:
+        rabbitmq_connected.set(0)
+    else:
+        rabbitmq_connected.set(1)
 
     async def on_message(message: aio_pika.IncomingMessage):
         async with message.process():
@@ -60,6 +75,7 @@ async def consume_queue():
             request["response"] = await ask_llm(prompt)
             print("LLM response:", request["response"])
 
+            # Publish to completed queue
             await channel.default_exchange.publish(
                 aio_pika.Message(
                     body=json.dumps(request).encode(),
@@ -76,7 +92,7 @@ async def consume_queue():
 
 async def wait_for_server(interval: int = 5):
     while True:
-        if await test_health():
+        if await get_health():
             break
         await asyncio.sleep(interval)
     print("Server is running")

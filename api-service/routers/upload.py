@@ -1,3 +1,0 @@
-import aio_pika
-
-

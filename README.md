@@ -9,19 +9,19 @@ python>=3.9
 ## Installation
 1. Clone the repository:
 
-git clone https://github.com/5CCSACCA/coursework-n-sroat
+2. git clone https://github.com/5CCSACCA/coursework-n-sroat
 
-cd coursework-n-sroat
+3. cd coursework-n-sroat
 
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+4. python3 -m venv venv
+5. source venv/bin/activate
+6. pip install -r requirements.txt
 
-hf download microsoft/BitNet-b1.58-2B-4T-gguf --local-dir bitnet-service/models
+7. hf download microsoft/BitNet-b1.58-2B-4T-gguf --local-dir bitnet-service/models
 
 ## Running
-docker compose build
-docker compose up -d
+1. docker compose build
+2. docker compose up -d
 
 ## If a container crashes
 

@@ -14,9 +14,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 
 COPY . .
 RUN chmod 777 ./models/llama-server
-ENV LD_LIBRARY_PATH=/bitnet-service/models:$LD_LIBRARY_PATH
-RUN chmod +x /start.sh
-
+RUN chmod +x /bitnet_service/start.sh
+ENV LD_LIBRARY_PATH=/bitnet_service/models:$LD_LIBRARY_PATH
 EXPOSE 8080
 
 CMD ["./start.sh"]

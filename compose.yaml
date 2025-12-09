@@ -1,7 +1,7 @@
 
 services:
   yolo-service:
-    build: ./yolo-service
+    build: ./yolo_service
     container_name: yolo-service
     ports:
       - "8000:8000"
@@ -10,7 +10,7 @@ services:
     
 
   api-service:
-    build: ./api-service
+    build: ./api_service
     container_name: api-service
     ports:
       - "8001:8000"
@@ -21,7 +21,7 @@ services:
       - mongodb
   
   bitnet-service:
-    build: ./bitnet-service
+    build: ./bitnet_service
     container_name: bitnet-service
     ports:
       - "8002:8080"

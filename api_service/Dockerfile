@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip install -r requirements.txt
 
 COPY . .
-RUN chmod +x /start.sh
+RUN chmod +x /api_service/start.sh
 EXPOSE 8000
 
 CMD ["./start.sh"]

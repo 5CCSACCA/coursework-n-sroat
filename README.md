@@ -22,6 +22,7 @@ python>=3.9
 ## Running
 1. docker compose build
 2. docker compose up -d
+3. access the ui at https://localhost:8001/
 
 ## If a container crashes
 

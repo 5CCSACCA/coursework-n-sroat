@@ -7,12 +7,15 @@ import os
 from httpx import RequestError, ReadTimeout
 from prometheus_client import Counter , Histogram , Gauge, start_http_server
 import time
+from aiormq.exceptions import AMQPConnectionError
 
 RABBITMQ_URL = "amqp://user:password@rabbitmq:5672/"
 
 prompts_processed = Counter('worker_prompts_processed_total', 'Total prompts processed by BitNet worker')
 inference_time = Histogram('bitnet_worker_inference_seconds', 'Time taken for BitNet inference')
 rabbitmq_connected = Gauge('bitnet_worker_rabbitmq_connected', 'RabbitMQ connection status (1 = connected, 0 = disconnected)')
+
+start_http_server (8003)
 
 async def get_health():
     url = "http://127.0.0.1:8080/health"
@@ -46,15 +49,31 @@ async def ask_llm(prompt: str, n_predict: int = 200):
     payload = {"prompt": prompt, "n_predict": n_predict}
 
     async with httpx.AsyncClient() as client:
-        start_time = time.time()
-        response = await client.post(url, json=payload, timeout=30)
-        inference_time.observe(time.time()-start_time)
-        response.raise_for_status()  
-        data = response.json()
-        prompts_processed.inc()
-        return data.get("content", "")
+        try:
+            start_time = time.time()
+            response = await client.post(url, json=payload, timeout=180)
+            inference_time.observe(time.time()-start_time)
+            response.raise_for_status()  
+            data = response.json()
+            prompts_processed.inc()
+            return data.get("content", "")
+        except ReadTimeout:
+            print("Request timed out, server down.")
+            return False
+        except RequestError as e:
+            print(f"Request failed: {e}")
+            return False
 
 async def consume_queue():
+    connection_attempts = 0
+    while True and connection_attempts < 10:
+        try:
+            connection = await aio_pika.connect_robust(RABBITMQ_URL)
+            break
+        except AMQPConnectionError as e:
+            print(f"Connection failed: {e}")
+            connection_attempts += 1
+            await asyncio.sleep(3)
     connection = await aio_pika.connect_robust(RABBITMQ_URL)
     channel = await connection.channel()
 

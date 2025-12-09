@@ -32,7 +32,8 @@ firebase_admin.initialize_app(cred, {
 bucket = storage.bucket()
 connections = {}
 
-myclient = pymongo.MongoClient("mongodb://mongodb:27017")
+myclient = pymongo.MongoClient("mongodb://admin:password@mongodb:27017/?authSource=admin")
+
 
 mydb = myclient["database"]
 requests_col = mydb["requests"]
@@ -113,10 +114,7 @@ def root():
         return HTMLResponse(content=f"<h1>Error loading index.html</h1><p>{e}</p>", status_code=500)
     
 @app.get("/metrics")
-def metrics(authorization: str = Header(...)):
-    if authorization != f"Bearer {TOKEN}":
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    
+def metrics():
     connection = app.state.rabbit_connection
     if connection.is_closed:
         rabbitmq_connected.set(0)

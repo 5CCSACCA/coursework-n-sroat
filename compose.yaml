@@ -3,8 +3,6 @@ services:
   yolo-service:
     build: ./yolo_service
     container_name: yolo-service
-    ports:
-      - "8000:8000"
     depends_on:
     - rabbitmq
     
@@ -23,8 +21,6 @@ services:
   bitnet-service:
     build: ./bitnet_service
     container_name: bitnet-service
-    ports:
-      - "8002:8080"
     depends_on:
     - rabbitmq
 
@@ -32,7 +28,6 @@ services:
       image: rabbitmq:3-management
       container_name: rabbitmq
       ports:
-        - "5672:5672"     # AMQP port for producers/consumers
         - "15672:15672"   # Management UI
       environment:
         RABBITMQ_DEFAULT_USER: user
@@ -45,8 +40,9 @@ services:
   mongodb:
     image: mongo:7
     container_name: mongodb
-    ports:
-      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
     volumes:
       - mongo-data:/data/db
 

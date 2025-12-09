@@ -1,0 +1,19 @@
+global :
+  scrape_interval : 15s
+
+scrape_configs:
+  - job_name: "api-service"
+    static_configs:
+      - targets: ["api-service:8000"]
+    authorization:
+      type: Bearer
+      credentials: sWjPKycAseIe2TXYKRBaCHfeU34uC7Wutu7iTPjCkXZET6OifFuq82GVupI49fFo
+
+  - job_name: "yolo-service"
+    static_configs:
+      - targets: ["yolo-service:8003"]
+
+  - job_name: "bitnet-service"
+    static_configs:
+      - targets: ["bitnet-service:8003"]
+
